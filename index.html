@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supply Chain Performance: Where Profit Leaks</title>
+<meta name="description" content="Interactive dashboard: where a US retailer loses profit to discounting, and how much it can recover.">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js" integrity="sha384-pPi0zxBAoDu6+JXW/C68UZLvBUUtU+7zonhif43rqj7pxsGyqyqzcian2Rj37Rss" crossorigin="anonymous"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f3f5f8;
+    --surface: #ffffff;
+    --border: #e3e7ee;
+    --text: #1d2635;
+    --text-2: #5b6576;
+    --navy: #2c4a6e;
+    --context: #b8cbe0;
+    --loss: #c0392b;
+    --gain: #2d6a4f;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+  header { background: var(--navy); color: #fff; padding: 22px 28px 0; }
+  header h1 { margin: 0; font-size: 24px; font-weight: 700; }
+  header p { margin: 4px 0 16px; color: #d3deeb; max-width: 900px; }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  nav button { background: transparent; border: 0; color: #d3deeb; padding: 10px 14px;
+    font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px 8px 0 0; }
+  nav button:hover { color: #fff; background: rgba(255,255,255,.08); }
+  nav button[aria-selected="true"] { background: var(--bg); color: var(--navy); }
+  nav button:focus-visible, .chip:focus-visible, select:focus-visible, .btn:focus-visible { outline: 2px solid #f2b84b; outline-offset: 2px; }
+  main { padding: 18px 28px 40px; max-width: 1400px; margin: 0 auto; }
+  .filters { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 16px;
+    position: sticky; top: 0; z-index: 5; }
+  .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); font-weight: 600; }
+  .filters select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; min-width: 150px; background: #fff; color: var(--text); }
+  .chips { display: flex; gap: 6px; }
+  .chip { border: 1px solid var(--border); background: #fff; color: var(--text); border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .btn { border: 1px solid var(--navy); color: var(--navy); background: #fff; border-radius: 6px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; margin-left: auto; }
+  .btn:hover { background: #eef3f9; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .kpi .v { font-size: 28px; font-weight: 700; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+  .kpi .l { color: var(--text-2); font-size: 13px; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid .wide { grid-column: 1 / -1; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+  .card h2 { font-size: 15px; margin: 0 0 2px; }
+  .card .sub { color: var(--text-2); font-size: 12.5px; margin: 0 0 8px; }
+  .chart { width: 100%; height: 320px; }
+  .chart.tall { height: 380px; }
+  .chart.short { height: 170px; }
+  .callout { background: #fdf3f2; border: 1px solid #f1c9c4; border-left: 4px solid var(--loss); }
+  .callout h2 { color: var(--loss); letter-spacing: .5px; }
+  .callout p { font-size: 16px; margin: 6px 0; }
+  table.data { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { padding: 7px 8px; text-align: right; border-bottom: 1px solid var(--border); }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data th { font-size: 12px; color: var(--text-2); font-weight: 600; }
+  table.data tr.total td { font-weight: 700; border-bottom: 0; }
+  .bar-cell { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+  .bar-cell span.track { width: 90px; height: 8px; background: #eef1f5; border-radius: 4px; overflow: hidden; }
+  .bar-cell span.fill { display: block; height: 100%; border-radius: 4px; }
+  .crumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 4px; font-size: 13px; }
+  .crumbs button { border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 3px 8px; font: inherit; cursor: pointer; color: var(--navy); }
+  .dimbtns { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+  .note { color: var(--text-2); font-size: 12.5px; }
+  footer { color: var(--text-2); font-size: 12.5px; text-align: center; padding: 10px 28px 30px; }
+  footer a { color: var(--navy); }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } main, header { padding-left: 14px; padding-right: 14px; } .btn { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Supply Chain Performance: Where Profit Leaks</h1>
+  <p>Four years of US retail orders (9,994 order lines). The company sells $2.3M but keeps only $286K. Use the filters to find where the profit goes.</p>
+  <nav role="tablist" aria-label="Report pages">
+    <button role="tab" data-page="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-page="leaks" aria-selected="false">Where Profit Leaks</button>
+    <button role="tab" data-page="people" aria-selected="false">The People Behind the Numbers</button>
+    <button role="tab" data-page="team" aria-selected="false">Discount Discipline</button>
+    <button role="tab" data-page="money" aria-selected="false">Where the Money Goes</button>
+  </nav>
+</header>
+
+<main>
+  <section class="filters" aria-label="Filters">
+    <label>Year <span class="chips" id="f-year"></span></label>
+    <label>Region <select id="f-region"></select></label>
+    <label>Category <select id="f-category"></select></label>
+    <label>Segment <select id="f-segment"></select></label>
+    <label>Sales rep <select id="f-rep"></select></label>
+    <button class="btn" id="clear">Clear filters</button>
+  </section>
+
+  <!-- 1. Overview -->
+  <section class="page active" id="page-overview" role="tabpanel">
+    <div class="kpis" id="k-overview"></div>
+    <div class="grid">
+      <div class="card"><h2>Profit by sub-category</h2><p class="sub">Red bars lose money</p><div class="chart tall" id="c-subcat"></div></div>
+      <div class="card"><h2>Sales and margin by month</h2><p class="sub">Monthly sales (top) and profit margin (bottom)</p><div class="chart short" id="c-month-sales"></div><div class="chart short" id="c-month-margin"></div></div>
+      <div class="card"><h2>Top 10 states by sales</h2><p class="sub">Hover for margin and discount against the company</p><div class="chart" id="c-states"></div></div>
+      <div class="card"><h2>Sales by customer segment</h2><p class="sub">Share of total sales</p><div class="chart" id="c-segment"></div></div>
+    </div>
+  </section>
+
+  <!-- 2. Where Profit Leaks -->
+  <section class="page" id="page-leaks" role="tabpanel">
+    <div class="kpis" id="k-leaks"></div>
+    <div class="grid">
+      <div class="card"><h2 id="t-waterfall">Profit by discount band</h2><p class="sub">Each band adds to or takes away from total profit</p><div class="chart tall" id="c-waterfall"></div></div>
+      <div class="card callout"><h2>THE 20% LINE</h2><div id="callout"></div>
+        <h2 style="color:var(--text);margin-top:16px;letter-spacing:0">Profit margin by region and discount band</h2>
+        <div id="t-heat"></div></div>
+      <div class="card wide"><h2>The Discount Trap</h2><p class="sub">Average discount against profit margin for each sub-category. Bubble size is sales. Below the red line, the sub-category loses money.</p><div class="chart tall" id="c-scatter"></div></div>
+    </div>
+  </section>
+
+  <!-- 3. People -->
+  <section class="page" id="page-people" role="tabpanel">
+    <div class="kpis" id="k-people"></div>
+    <div class="grid">
+      <div class="card callout wide"><h2>WHO CARRIES THE LOSS</h2><p id="people-insight"></p></div>
+      <div class="card"><h2 id="t-treemap">Customers with the largest losses</h2><p class="sub">Top 15 net-negative customers, sized by how much they lose</p><div class="chart tall" id="c-treemap"></div></div>
+      <div class="card"><h2>What makes a line lose money</h2><p class="sub">Share of order lines that lose money, by discount band</p><div class="chart tall" id="c-lossrate"></div></div>
+      <div class="card wide"><h2>Sales reps</h2><p class="sub">Lines with more than 20% discount are "high discount" lines</p><div id="t-reps"></div></div>
+    </div>
+  </section>
+
+  <!-- 4. Team -->
+  <section class="page" id="page-team" role="tabpanel">
+    <div class="grid">
+      <div class="card"><h2>High-discount lines by rep</h2><p class="sub">Share of each rep's lines with more than 20% discount. Red is above 20%.</p><div class="chart" id="c-rep-hd"></div></div>
+      <div class="card"><h2>Four years, same pattern</h2><p class="sub">High-discount lines % by year</p><div class="chart" id="c-rep-years"></div></div>
+      <div class="card"><h2>Loss amount by rep</h2><p class="sub">Money lost on loss-making lines. Red carries more than 25% of all losses.</p><div class="chart" id="c-rep-loss"></div></div>
+      <div class="card"><h2>Selected rep vs peers</h2><p class="sub">High-discount lines % by sub-category, top 10 &nbsp;
+        <select id="peer-rep" aria-label="Rep to compare"></select></p><div class="chart" id="c-peers"></div></div>
+    </div>
+  </section>
+
+  <!-- 5. Money -->
+  <section class="page" id="page-money" role="tabpanel">
+    <div class="kpis" id="k-money"></div>
+    <div class="card">
+      <h2>Break the loss down</h2>
+      <p class="sub">Pick a field to split the loss by, then click a bar to drill into it.</p>
+      <div class="dimbtns" id="dimbtns"></div>
+      <div class="crumbs" id="crumbs"></div>
+      <div class="chart tall" id="c-drill"></div>
+    </div>
+  </section>
+</main>
+<footer>
+  Built by <a href="https://github.com/Z-afk-ahmad">Ziad Ahmad</a> from the data in his Power BI report. Every figure is calculated live in your browser from all 9,994 order lines.
+</footer>
+
+<script>
+"use strict";
+const C = { navy: "#2c4a6e", context: "#b8cbe0", loss: "#c0392b", gain: "#2d6a4f", text: "#1d2635", text2: "#5b6576", grid: "#e9edf2" };
+const REP_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]; // validated categorical slots 1-4, fixed by rep
+const BANDS = ["No Discount", "1-20%", "21-40%", "41-60%", "61%+"];
+const DIMS = { region: "Region", category: "Category", sub: "Sub-category", segment: "Segment", rep: "Sales rep", band: "Discount band", year: "Year" };
+
+const title = s => s.replace(/\b([a-z])/g, m => m.toUpperCase());
+const money = v => { if (v == null || isNaN(v)) return "—"; const a = Math.abs(v), s = v < 0 ? "-" : "";
+  return a >= 1e6 ? `${s}$${(a/1e6).toFixed(2)}M` : a >= 1e3 ? `${s}$${(a/1e3).toFixed(a >= 1e5 ? 0 : 1)}K` : `${s}$${a.toFixed(0)}`; };
+const moneyFull = v => (v < 0 ? "-$" : "$") + Math.abs(Math.round(v)).toLocaleString("en-US");
+const pct = (v, d = 1) => v == null || !isFinite(v) ? "—" : (v * 100).toFixed(d) + "%";
+const int = v => Math.round(v).toLocaleString("en-US");
+
+let D, N, YEAR;
+const state = { years: new Set(), region: -1, category: -1, segment: -1, rep: -1 };
+const charts = {};
+
+function rows(ignore = []) {
+  const out = [];
+  const useY = state.years.size && !ignore.includes("year");
+  for (let i = 0; i < N; i++) {
+    if (useY && !state.years.has(YEAR[i])) continue;
+    if (state.region >= 0 && !ignore.includes("region") && D.region[i] !== state.region) continue;
+    if (state.category >= 0 && !ignore.includes("category") && D.category[i] !== state.category) continue;
+    if (state.segment >= 0 && !ignore.includes("segment") && D.segment[i] !== state.segment) continue;
+    if (state.rep >= 0 && !ignore.includes("rep") && D.rep[i] !== state.rep) continue;
+    out.push(i);
+  }
+  return out;
+}
+function totals(ix) {
+  let s = 0, p = 0, g = 0, pos = 0, neg = 0, lossLines = 0, hd = 0, rec = 0, fix = 0, disc = 0;
+  for (const i of ix) {
+    const sa = D.sales[i], pr = D.profit[i], di = D.disc[i];
+    s += sa; p += pr; g += sa / (1 - di); disc += di;
+    if (pr > 0) pos += pr;
+    if (pr < 0) { neg -= pr; lossLines++; if (di > 0.2) { rec -= pr; fix++; } }
+    if (di > 0.2) hd++;
+  }
+  const n = ix.length;
+  return { n, sales: s, profit: p, gross: g, margin: s ? p / s : NaN, effDisc: g ? (g - s) / g : NaN,
+    leakage: pos ? neg / pos : NaN, loss: neg, lossLinesPct: n ? lossLines / n : NaN, hdPct: n ? hd / n : NaN,
+    recoverable: rec, toFix: fix, avgDisc: n ? disc / n : NaN };
+}
+function groupBy(ix, key) {
+  const m = new Map();
+  for (const i of ix) { const k = key(i); let a = m.get(k); if (!a) m.set(k, a = []); a.push(i); }
+  return m;
+}
+const name = (dim, i) => dim === "band" ? D.dims.band[D.band[i]] : dim === "year" ? String(YEAR[i]) : title(D.dims[dim][D[dim][i]]);
+
+function kpis(el, items) {
+  document.getElementById(el).innerHTML = items.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+}
+function chart(id) {
+  if (!charts[id]) charts[id] = echarts.init(document.getElementById(id), null, { renderer: "svg" });
+  return charts[id];
+}
+const axisBase = { axisLine: { lineStyle: { color: C.grid } }, axisTick: { show: false }, axisLabel: { color: C.text2 }, splitLine: { lineStyle: { color: C.grid } } };
+const tip = { trigger: "item", backgroundColor: "#fff", borderColor: C.grid, textStyle: { color: C.text } };
+function hbar(id, cats, vals, opts = {}) {
+  chart(id).setOption({
+    grid: { left: 8, right: 60, top: 6, bottom: 6, containLabel: true },
+    tooltip: { ...tip, trigger: "axis", axisPointer: { type: "shadow" }, formatter: opts.tooltip },
+    xAxis: { type: "value", ...axisBase, axisLabel: { color: C.text2, formatter: opts.fmt } },
+    yAxis: { type: "category", data: cats, inverse: true, ...axisBase, splitLine: { show: false } },
+    series: [{ type: "bar", barMaxWidth: 22, data: vals.map((v, k) => ({ value: v, itemStyle: { color: opts.color ? opts.color(v, k) : C.navy, borderRadius: v < 0 ? [4, 0, 0, 4] : [0, 4, 4, 0] } })),
+      label: { show: true, position: "right", color: C.text2, formatter: p => opts.fmt(p.value) } }]
+  }, true);
+}
+
+// ---------- Pages ----------
+function renderOverview() {
+  const ix = rows(), t = totals(ix);
+  // Latest year in the selection against the year before, other filters kept
+  const ys = state.years.size ? [...state.years] : [...new Set(YEAR)];
+  const last = Math.max(...ys);
+  const ixAllYears = rows(["year"]);
+  let cur = 0, prev = 0; for (const i of ixAllYears) { if (YEAR[i] === last) cur += D.sales[i]; else if (YEAR[i] === last - 1) prev += D.sales[i]; }
+  kpis("k-overview", [[money(t.sales), "Total sales"], [money(t.profit), "Total profit"], [pct(t.margin, 2), "Profit margin"],
+    [prev ? pct((cur - prev) / prev, 2) : "—", `Sales growth ${last} vs ${last - 1}`], [pct(t.leakage, 2), "Profit leakage (losses ÷ gains)"]]);
+
+  const sub = [...groupBy(ix, i => D.sub[i])].map(([k, a]) => [title(D.dims.sub[k]), totals(a).profit]).sort((a, b) => b[1] - a[1]);
+  hbar("c-subcat", sub.map(d => d[0]), sub.map(d => d[1]), { fmt: money, color: v => v < 0 ? C.loss : C.gain, tooltip: ps => `${ps[0].name}<br>Profit <b>${moneyFull(ps[0].value)}</b>` });
+
+  const months = [...groupBy(ix, i => D.ym[i])].sort((a, b) => a[0] - b[0]);
+  const labels = months.map(([ym]) => `${String(ym).slice(0, 4)}-${String(ym).slice(4)}`);
+  const mt = months.map(([, a]) => totals(a));
+  const xm = { type: "category", data: labels, ...axisBase, axisLabel: { color: C.text2, interval: 5 } };
+  chart("c-month-sales").setOption({ grid: { left: 8, right: 10, top: 8, bottom: 4, containLabel: true },
+    tooltip: { ...tip, trigger: "axis", formatter: ps => `${ps[0].name}<br>Sales <b>${moneyFull(ps[0].value)}</b>` },
+    xAxis: { ...xm, axisLabel: { show: false } }, yAxis: { type: "value", ...axisBase, axisLabel: { color: C.text2, formatter: money }, splitNumber: 2 },
+    series: [{ type: "bar", data: mt.map(t => t.sales), itemStyle: { color: C.navy, borderRadius: [3, 3, 0, 0] }, barCategoryGap: "25%" }] }, true);
+  chart("c-month-margin").setOption({ grid: { left: 8, right: 10, top: 8, bottom: 4, containLabel: true },
+    tooltip: { ...tip, trigger: "axis", formatter: ps => `${ps[0].name}<br>Margin <b>${pct(ps[0].value)}</b>` },
+    xAxis: xm, yAxis: { type: "value", ...axisBase, axisLabel: { color: C.text2, formatter: v => pct(v, 0) }, splitNumber: 2 },
+    series: [{ type: "line", data: mt.map(t => t.margin), lineStyle: { width: 2, color: C.navy }, itemStyle: { color: C.navy }, symbolSize: 6,
+      markLine: { silent: true, symbol: "none", lineStyle: { color: C.loss, type: "dashed" }, label: { show: false }, data: [{ yAxis: 0 }] } }] }, true);
+
+  const all = totals(rows(["region", "category", "segment", "rep", "year"]));
+  const st = [...groupBy(ix, i => D.state[i])].map(([k, a]) => [title(D.dims.state[k]), totals(a)]).sort((a, b) => b[1].sales - a[1].sales).slice(0, 10);
+  hbar("c-states", st.map(d => d[0]), st.map(d => d[1].sales), { fmt: money,
+    tooltip: ps => { const t = st[ps[0].dataIndex][1]; const g = (t.margin - all.margin) * 100, h = (t.effDisc - all.effDisc) * 100;
+      return `<b>${ps[0].name}</b><br>Sales ${moneyFull(t.sales)}<br>Margin ${pct(t.margin)} (${g >= 0 ? "+" : ""}${g.toFixed(1)} pp vs company)<br>Discount ${pct(t.effDisc)} (${h >= 0 ? "+" : ""}${h.toFixed(1)} pp vs company)`; } });
+
+  const seg = [...groupBy(ix, i => D.segment[i])].map(([k, a]) => [title(D.dims.segment[k]), totals(a).sales]).sort((a, b) => b[1] - a[1]);
+  hbar("c-segment", seg.map(d => d[0]), seg.map(d => t.sales ? d[1] / t.sales : 0), { fmt: v => pct(v), tooltip: ps => `${ps[0].name}<br>${pct(ps[0].value)} of sales (${moneyFull(seg[ps[0].dataIndex][1])})` });
+}
+
+function renderLeaks() {
+  const ix = rows(), t = totals(ix);
+  kpis("k-leaks", [[pct(t.lossLinesPct, 2), "Order lines at a loss"], [money(t.loss), "Loss amount"], [pct(t.effDisc, 2), "Discount given"], [money(t.recoverable), "Recoverable profit (lines over 20% discount)"]]);
+
+  const byBand = groupBy(ix, i => D.dims.band[D.band[i]]);
+  const vals = BANDS.map(b => byBand.has(b) ? totals(byBand.get(b)).profit : 0);
+  let run = 0; const base = [], up = [], down = [];
+  vals.forEach(v => { if (v >= 0) { base.push(run); up.push(v); down.push(null); run += v; } else { run += v; base.push(run); up.push(null); down.push(-v); } });
+  let peak = 0, r = 0; vals.forEach(v => { r += v; peak = Math.max(peak, r); });
+  document.getElementById("t-waterfall").textContent = `Profit peaks at ${money(peak)}, then high discounts pull it down to ${money(t.profit)}`;
+  const cats = [...BANDS, "Total"];
+  chart("c-waterfall").setOption({ grid: { left: 8, right: 10, top: 24, bottom: 6, containLabel: true },
+    tooltip: { ...tip, trigger: "axis", axisPointer: { type: "shadow" }, formatter: ps => { const k = ps[0].dataIndex; return `${cats[k]}<br><b>${moneyFull(k < 5 ? vals[k] : t.profit)}</b>`; } },
+    xAxis: { type: "category", data: cats, ...axisBase }, yAxis: { type: "value", ...axisBase, axisLabel: { color: C.text2, formatter: money } },
+    series: [
+      { type: "bar", stack: "w", data: [...base, 0], itemStyle: { color: "transparent" }, emphasis: { disabled: true }, silent: true },
+      { type: "bar", stack: "w", data: [...up, null], itemStyle: { color: C.gain, borderRadius: 4 }, label: { show: true, position: "top", color: C.text2, formatter: p => money(p.value) } },
+      { type: "bar", stack: "w", data: [...down, null], itemStyle: { color: C.loss, borderRadius: 4 }, label: { show: true, position: "bottom", color: C.text2, formatter: p => `(${money(p.value)})` } },
+      { type: "bar", stack: "w", data: [null, null, null, null, null, t.profit], itemStyle: { color: C.navy, borderRadius: 4 }, label: { show: true, position: "top", color: C.text, fontWeight: 700, formatter: p => money(p.value) } }
+    ] }, true);
+
+  document.getElementById("callout").innerHTML = t.n ? `<p><b>Above 20% discount, the business loses money on its order lines.</b></p>
+    <p>Capping discounts at 20% recovers <b>${moneyFull(t.recoverable)}</b>, lifting profit from <b>${money(t.profit)}</b> to <b>${money(t.profit + t.recoverable)}</b>.</p>` : "<p>No data for these filters.</p>";
+
+  // Region × band margin, diverging colours with a neutral midpoint
+  const regs = [...groupBy(ix, i => D.region[i]).keys()].sort((a, b) => a - b);
+  const cell = (a) => { if (!a || !a.length) return `<td style="color:${C.text2}">—</td>`; const m = totals(a).margin;
+    const k = Math.min(1, Math.abs(m) / (m < 0 ? 1 : 0.35)); const rgb = m < 0 ? [192, 57, 43] : [45, 106, 79];
+    const bg = `rgba(${rgb.join(",")},${(0.12 + 0.78 * k).toFixed(2)})`; return `<td style="background:${bg};color:${k > 0.55 ? "#fff" : C.text}">${pct(m)}</td>`; };
+  let h = `<table class="data"><tr><th>Region</th>${BANDS.map(b => `<th>${b}</th>`).join("")}<th>Total</th></tr>`;
+  for (const r of regs) { const a = ix.filter(i => D.region[i] === r); const g = groupBy(a, i => D.dims.band[D.band[i]]);
+    h += `<tr><td>${title(D.dims.region[r])}</td>${BANDS.map(b => cell(g.get(b))).join("")}<td><b>${pct(totals(a).margin)}</b></td></tr>`; }
+  h += `<tr class="total"><td>Total</td>${BANDS.map(b => `<td>${byBand.has(b) ? pct(totals(byBand.get(b)).margin) : "—"}</td>`).join("")}<td>${pct(t.margin)}</td></tr></table>`;
+  document.getElementById("t-heat").innerHTML = h;
+
+  const subs = [...groupBy(ix, i => D.sub[i])].map(([k, a]) => { const s = totals(a); return [s.avgDisc, s.margin, s.sales, title(D.dims.sub[k])]; });
+  const maxS = Math.max(1, ...subs.map(d => d[2]));
+  chart("c-scatter").setOption({ grid: { left: 8, right: 30, top: 20, bottom: 30, containLabel: true },
+    tooltip: { ...tip, formatter: p => `<b>${p.data[3]}</b><br>Avg discount ${pct(p.data[0])}<br>Margin ${pct(p.data[1])}<br>Sales ${moneyFull(p.data[2])}` },
+    xAxis: { type: "value", name: "Average discount", nameLocation: "middle", nameGap: 26, ...axisBase, axisLabel: { color: C.text2, formatter: v => pct(v, 0) } },
+    yAxis: { type: "value", name: "Profit margin", ...axisBase, axisLabel: { color: C.text2, formatter: v => pct(v, 0) } },
+    series: [{ type: "scatter", data: subs, symbolSize: d => 10 + 38 * Math.sqrt(d[2] / maxS),
+      itemStyle: { color: C.navy, opacity: 0.85, borderColor: "#fff", borderWidth: 2 },
+      label: { show: true, position: "right", color: C.text2, formatter: p => p.data[3] }, labelLayout: { hideOverlap: true },
+      markLine: { silent: true, symbol: "none", data: [
+        { yAxis: 0, lineStyle: { color: C.loss, type: "dashed", width: 2 }, label: { formatter: "Break-even", color: C.loss, position: "insideStartTop" } },
+        { xAxis: 0.2, lineStyle: { color: C.text2, type: "dashed" }, label: { formatter: "20%", color: C.text2 } }] } }] }, true);
+}
+
+function renderPeople() {
+  const ix = rows(), t = totals(ix);
+  const byC = [...groupBy(ix, i => D.cid[i])].map(([k, a]) => { let p = 0, s = 0; for (const i of a) { p += D.profit[i]; s += D.sales[i]; } return { k, p, s, name: title(D.dims.cust[D.cust[a[0]]]) }; });
+  const lossC = byC.filter(c => c.p < 0), lossRev = lossC.reduce((a, c) => a + c.s, 0);
+  kpis("k-people", [[int(byC.length), "Total customers"], [int(lossC.length), "Loss-making customers"], [pct(t.sales ? lossRev / t.sales : NaN, 2), "Revenue from loss-making customers"], [pct(t.hdPct, 2), "High-discount lines"]]);
+  document.getElementById("people-insight").textContent = byC.length ? `${int(lossC.length)} of ${int(byC.length)} customers (${pct(lossC.length / byC.length)}) are net-negative, and they generate ${pct(lossRev / t.sales)} of revenue at a loss.` : "No data for these filters.";
+
+  const top = lossC.sort((a, b) => a.p - b.p).slice(0, 15), topSum = -top.reduce((a, c) => a + c.p, 0);
+  document.getElementById("t-treemap").textContent = top.length ? `${top.length} customers carry ${money(topSum)} in losses` : "No loss-making customers";
+  const maxL = top.length ? -top[0].p : 1;
+  chart("c-treemap").setOption({ tooltip: { ...tip, formatter: p => `<b>${p.name}</b><br>Loss ${moneyFull(p.value)}` },
+    series: [{ type: "treemap", roam: false, nodeClick: false, breadcrumb: { show: false }, width: "100%", height: "100%",
+      itemStyle: { borderColor: "#fff", borderWidth: 2, gapWidth: 2 },
+      label: { color: "#fff", formatter: p => `${p.name}\n${money(p.value)}`, fontSize: 12 },
+      data: top.map(c => { const k = -c.p / maxL; return { name: c.name, value: -c.p, itemStyle: { color: `rgba(192,57,43,${(0.45 + 0.55 * k).toFixed(2)})` } }; }) }] }, true);
+
+  const byBand = groupBy(ix, i => D.dims.band[D.band[i]]);
+  const lr = BANDS.map(b => byBand.has(b) ? totals(byBand.get(b)).lossLinesPct : 0);
+  hbar("c-lossrate", BANDS, lr, { fmt: v => pct(v, 0), color: v => v > 0.5 ? C.loss : C.context,
+    tooltip: ps => `${ps[0].name}<br><b>${pct(ps[0].value)}</b> of lines lose money` });
+
+  const reps = [...groupBy(ix, i => D.rep[i])].map(([k, a]) => [title(D.dims.rep[k]), totals(a)]).sort((a, b) => b[1].sales - a[1].sales);
+  const maxHd = Math.max(0.01, ...reps.map(r => r[1].hdPct));
+  document.getElementById("t-reps").innerHTML = `<table class="data"><tr><th>Sales rep</th><th>Total sales</th><th>Profit margin</th><th>High-discount lines</th></tr>` +
+    reps.map(([n, r]) => `<tr><td>${n}</td><td>${moneyFull(r.sales)}</td><td>${pct(r.margin)}</td><td><span class="bar-cell">${pct(r.hdPct, 2)}<span class="track"><span class="fill" style="width:${(100 * r.hdPct / maxHd).toFixed(0)}%;background:${r.hdPct > 0.2 ? C.loss : C.navy}"></span></span></span></td></tr>`).join("") +
+    `<tr class="total"><td>Total</td><td>${moneyFull(t.sales)}</td><td>${pct(t.margin)}</td><td>${pct(t.hdPct, 2)}</td></tr></table>`;
+}
+
+function renderTeam() {
+  const ix = rows();
+  const reps = [...groupBy(ix, i => D.rep[i])].map(([k, a]) => [k, title(D.dims.rep[k]), totals(a)]);
+  const totalLoss = reps.reduce((a, r) => a + r[2].loss, 0);
+  const hd = [...reps].sort((a, b) => b[2].hdPct - a[2].hdPct);
+  hbar("c-rep-hd", hd.map(r => r[1]), hd.map(r => r[2].hdPct), { fmt: v => pct(v), color: v => v > 0.2 ? C.loss : C.context, tooltip: ps => `${ps[0].name}<br><b>${pct(ps[0].value, 2)}</b> of lines over 20% discount` });
+  const ls = [...reps].sort((a, b) => b[2].loss - a[2].loss);
+  hbar("c-rep-loss", ls.map(r => r[1]), ls.map(r => r[2].loss), { fmt: money, color: v => totalLoss && v / totalLoss > 0.25 ? C.loss : C.context, tooltip: ps => `${ps[0].name}<br>Loss <b>${moneyFull(ps[0].value)}</b> (${pct(ps[0].value / totalLoss)} of all losses)` });
+
+  const years = [...new Set(ix.map(i => YEAR[i]))].sort();
+  const series = reps.sort((a, b) => a[0] - b[0]).map(([k, n]) => { const a = ix.filter(i => D.rep[i] === k), g = groupBy(a, i => YEAR[i]);
+    return { name: n, type: "line", data: years.map(y => g.has(y) ? totals(g.get(y)).hdPct : null), lineStyle: { width: 2, color: REP_COLORS[k] }, itemStyle: { color: REP_COLORS[k] }, symbolSize: 8,
+      endLabel: { show: true, formatter: p => p.seriesName, color: C.text } }; });
+  chart("c-rep-years").setOption({ grid: { left: 8, right: 130, top: 34, bottom: 6, containLabel: true }, legend: { top: 0, textStyle: { color: C.text } },
+    tooltip: { ...tip, trigger: "axis", valueFormatter: v => pct(v) },
+    xAxis: { type: "category", data: years.map(String), ...axisBase }, yAxis: { type: "value", ...axisBase, axisLabel: { color: C.text2, formatter: v => pct(v, 0) } }, series }, true);
+
+  // Rep vs peers: peers ignore the rep filter
+  const sel = document.getElementById("peer-rep");
+  if (state.rep >= 0) sel.value = state.rep;
+  const rk = +sel.value, base = rows(["rep"]);
+  const g = groupBy(base, i => D.sub[i]);
+  const data = [...g].map(([k, a]) => { const mine = a.filter(i => D.rep[i] === rk), oth = a.filter(i => D.rep[i] !== rk);
+    return [title(D.dims.sub[k]), mine.length ? totals(mine).hdPct : 0, oth.length ? totals(oth).hdPct : 0]; }).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  chart("c-peers").setOption({ grid: { left: 8, right: 50, top: 30, bottom: 6, containLabel: true }, legend: { top: 0, textStyle: { color: C.text } },
+    tooltip: { ...tip, trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: v => pct(v) },
+    xAxis: { type: "value", ...axisBase, axisLabel: { color: C.text2, formatter: v => pct(v, 0) } },
+    yAxis: { type: "category", inverse: true, data: data.map(d => d[0]), ...axisBase, splitLine: { show: false } },
+    series: [{ name: title(D.dims.rep[rk]), type: "bar", data: data.map(d => d[1]), itemStyle: { color: C.navy, borderRadius: [0, 4, 4, 0] }, barGap: "15%",
+        label: { show: true, position: "right", color: C.text2, formatter: p => pct(p.value) } },
+      { name: "Peers", type: "bar", data: data.map(d => d[2]), itemStyle: { color: C.context, borderRadius: [0, 4, 4, 0] } }] }, true);
+}
+
+const drill = { dim: "segment", path: [] };
+function renderMoney() {
+  const ix = rows(), t = totals(ix);
+  const pot = t.profit + t.recoverable;
+  kpis("k-money", [[money(pot), "Profit potential with a 20% cap"], [pct(t.sales ? pot / t.sales : NaN, 2), "Margin potential"], [t.sales ? `+${((pot / t.sales - t.margin) * 100).toFixed(2)} pp` : "—", "Margin uplift"], [int(t.toFix), "Transactions to fix"]]);
+
+  const used = new Set(drill.path.map(p => p.dim));
+  if (used.has(drill.dim)) drill.dim = Object.keys(DIMS).find(d => !used.has(d)) || drill.dim;
+  document.getElementById("dimbtns").innerHTML = Object.entries(DIMS).filter(([d]) => !used.has(d))
+    .map(([d, l]) => `<button class="chip" data-dim="${d}" aria-pressed="${d === drill.dim}">${l}</button>`).join("");
+  let a = ix.filter(i => D.profit[i] < 0);
+  for (const p of drill.path) a = a.filter(i => name(p.dim, i) === p.val);
+  const total = -a.reduce((s, i) => s + D.profit[i], 0);
+  document.getElementById("crumbs").innerHTML = `<button data-crumb="-1">All losses: ${money(-ix.filter(i => D.profit[i] < 0).reduce((s, i) => s + D.profit[i], 0))}</button>` +
+    drill.path.map((p, k) => ` › <button data-crumb="${k}">${DIMS[p.dim]}: ${p.val}</button>`).join("") + (drill.path.length ? ` › <b>${money(total)}</b>` : "");
+  const groups = [...groupBy(a, i => name(drill.dim, i))].map(([k, b]) => [k, -b.reduce((s, i) => s + D.profit[i], 0)]);
+  if (drill.dim === "band") groups.sort((x, y) => BANDS.indexOf(x[0]) - BANDS.indexOf(y[0])); else if (drill.dim === "year") groups.sort(); else groups.sort((x, y) => y[1] - x[1]);
+  const shown = groups.slice(0, 15);
+  hbar("c-drill", shown.map(g => g[0]), shown.map(g => g[1]), { fmt: money, color: () => C.loss,
+    tooltip: ps => `${ps[0].name}<br>Loss <b>${moneyFull(ps[0].value)}</b> (${pct(ps[0].value / total)} of this level)<br><span style="color:${C.text2}">Click to drill in</span>` });
+  const c = chart("c-drill");
+  c.off("click"); c.on("click", p => { drill.path.push({ dim: drill.dim, val: p.name }); renderMoney(); });
+}
+
+// ---------- Wiring ----------
+const RENDER = { overview: renderOverview, leaks: renderLeaks, people: renderPeople, team: renderTeam, money: renderMoney };
+let current = "overview";
+function render() { RENDER[current](); requestAnimationFrame(() => Object.values(charts).forEach(c => c.resize())); }
+function fillSelect(id, key, all) {
+  const el = document.getElementById(id);
+  el.innerHTML = `<option value="-1">${all}</option>` + D.dims[key].map((v, k) => `<option value="${k}">${title(v)}</option>`).join("");
+  el.onchange = () => { state[key] = +el.value; render(); };
+}
+
+fetch("data.json").then(r => r.json()).then(data => {
+  D = data; N = D.n; YEAR = D.ym.map(v => Math.floor(v / 100));
+  const yrs = [...new Set(YEAR)].sort();
+  const yel = document.getElementById("f-year");
+  yel.innerHTML = yrs.map(y => `<button class="chip" data-year="${y}" aria-pressed="false">${y}</button>`).join("");
+  yel.onclick = e => { const b = e.target.closest("[data-year]"); if (!b) return; const y = +b.dataset.year;
+    state.years.has(y) ? state.years.delete(y) : state.years.add(y); b.setAttribute("aria-pressed", state.years.has(y)); render(); };
+  fillSelect("f-region", "region", "All regions"); fillSelect("f-category", "category", "All categories");
+  fillSelect("f-segment", "segment", "All segments"); fillSelect("f-rep", "rep", "All reps");
+  const peer = document.getElementById("peer-rep");
+  peer.innerHTML = D.dims.rep.map((v, k) => `<option value="${k}">${title(v)}</option>`).join("");
+  peer.value = D.dims.rep.findIndex(v => v.startsWith("kelly")); peer.onchange = render;
+  document.getElementById("clear").onclick = () => {
+    state.years.clear(); state.region = state.category = state.segment = state.rep = -1; drill.path = [];
+    document.querySelectorAll(".filters select").forEach(s => s.value = "-1");
+    yel.querySelectorAll(".chip").forEach(b => b.setAttribute("aria-pressed", "false")); render(); };
+  document.querySelector("nav").onclick = e => { const b = e.target.closest("[data-page]"); if (!b) return;
+    current = b.dataset.page;
+    document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+    document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + current));
+    history.replaceState(null, "", "#" + current); render(); };
+  document.getElementById("dimbtns").onclick = e => { const b = e.target.closest("[data-dim]"); if (b) { drill.dim = b.dataset.dim; renderMoney(); } };
+  document.getElementById("crumbs").onclick = e => { const b = e.target.closest("[data-crumb]"); if (b) { drill.path = drill.path.slice(0, +b.dataset.crumb + 1); renderMoney(); } };
+  window.addEventListener("resize", () => Object.values(charts).forEach(c => c.resize()));
+  const start = location.hash.slice(1);
+  if (RENDER[start]) document.querySelector(`nav [data-page="${start}"]`).click(); else render();
+}).catch(err => { document.querySelector("main").innerHTML = `<p>Could not load the data (${err.message}). Open this page through a web server, not as a local file.</p>`; });
+</script>
+</body>
+</html>
