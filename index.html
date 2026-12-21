@@ -278,7 +278,7 @@ function renderLeaks() {
   const byBand = groupBy(ix, i => D.dims.band[D.band[i]]);
   const vals = BANDS.map(b => byBand.has(b) ? totals(byBand.get(b)).profit : 0);
   let run = 0; const base = [], up = [], down = [];
-  vals.forEach(v => { if (v >= 0) { base.push(run); up.push(v); down.push(null); run += v; } else { run += v; base.push(run); up.push(null); down.push(-v); } });
+  vals.forEach(v => { if (v === 0) { base.push(run); up.push(null); down.push(null); } else if (v > 0) { base.push(run); up.push(v); down.push(null); run += v; } else { run += v; base.push(run); up.push(null); down.push(-v); } });
   let peak = 0, r = 0; vals.forEach(v => { r += v; peak = Math.max(peak, r); });
   document.getElementById("t-waterfall").textContent = `Profit peaks at ${money(peak)}, then high discounts pull it down to ${money(t.profit)}`;
   const cats = [...BANDS, "Total"];
